@@ -1,9 +1,9 @@
 {
   "frames": [
     { "name": "to be continued", "file": "frames/to-be-continued.png" },
-    { "name": "hamster",         "file": "frames/hamster.png" },
-    { "name": "csulb",           "file": "frames/csulb.png" },
+    { "name": "hamster",         "file": "frames/hamster.PNG" },
+    { "name": "csulb",           "file": "frames/csulb.PNG" },
     { "name": "now playing",     "file": "frames/now-playing-4.png" },
-    { "name": "stamp",           "file": "frames/stamp.png" }
+    { "name": "stamp",           "file": "frames/stamp.PNG" }
   ]
 }
