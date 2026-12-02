@@ -1,9 +1,9 @@
 {
   "frames": [
-    { "name": "now playing",     "file": "frames/now-playing.png" },
-    { "name": "luv u so matcha", "file": "frames/luv-u-so-matcha.png" },
-    { "name": "csulb",           "file": "frames/desert-trip.png" },
-    { "name": "i got drawn",     "file": "frames/got-drawn.png" },
-    { "name": "classic",         "builtin": "classic" }
+    { "name": "to be continued", "file": "frames/to-be-continued.png" },
+    { "name": "hamster",         "file": "frames/hamster.png" },
+    { "name": "csulb",           "file": "frames/csulb.png" },
+    { "name": "now playing",     "file": "frames/now-playing-4.png" },
+    { "name": "stamp",           "file": "frames/stamp.png" }
   ]
 }
