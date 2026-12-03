@@ -28,7 +28,7 @@
   input,select,textarea{-webkit-user-select:text;user-select:text}
   button{font-family:inherit}
 
-  /* the whole booth is drawn on one stage, 834 units wide, scaled to fit the screen (iPad Pro 12.9" ≈ 1.23×) */
+  /* the whole booth is drawn on one stage, 834 units wide, scaled to fit the screen (iPad Air 11" ≈ 0.98×, iPad Air 13" / Pro 12.9" ≈ 1.23×) */
   #stage{position:fixed;left:0;top:0;width:834px;height:1112px;transform-origin:0 0;overflow:hidden;background:#fff}
   .page{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .6s ease, visibility 0s linear .6s}
   .page.on{opacity:1;visibility:visible;transition:opacity .6s ease}
@@ -372,9 +372,9 @@
         <div class="stripBox"><canvas id="filtPreview" width="600" height="1800"></canvas><div class="devWait dots3" id="devWait" aria-hidden="true"><i></i><i></i><i></i></div></div>
         <div class="col">
           <div class="looks">
+            <button class="pill" data-look="color"><i class="sw color"></i><span>full color</span></button>
             <button class="pill" data-look="bw"><i class="sw bw"></i><span>classic b&amp;w</span></button>
             <button class="pill" data-look="sepia"><i class="sw sepia"></i><span>vintage</span></button>
-            <button class="pill" data-look="color"><i class="sw color"></i><span>full color</span></button>
             <button class="pill" data-look="rio"><i class="sw rio"></i><span>rio de janeiro</span></button>
             <button class="pill" data-look="show"><i class="sw show"></i><span>to be continued</span></button>
           </div>
@@ -506,7 +506,7 @@
 <script>
 (() => {
   'use strict';
-  const BOOTH_VERSION = 'v77';
+  const BOOTH_VERSION = 'v78';
   // ---------- settings ----------
   const DEFAULTS = {
     eventName: 'photo booth', footer: '', title: 'PHOTOBOOTH', sub: '',
