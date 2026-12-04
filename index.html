@@ -288,6 +288,18 @@
   @media (max-width:600px){.grid{grid-template-columns:1fr}}
 
   #secret{position:fixed;top:0;left:0;width:90px;height:90px;z-index:40}
+  #restartBtn{position:absolute;top:40px;right:26px;z-index:6;font:600 15px/1 Inter,sans-serif;color:#8a8a8a;background:#fff;border:1.5px solid #d6d6d6;border-radius:999px;padding:9px 14px;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .4s,color .2s,border-color .2s}
+  #restartBtn.on{opacity:1;pointer-events:auto}
+  #restartBtn.sure{color:#fff;background:#C2245C;border-color:#C2245C}
+  #stage.phone #restartBtn{top:auto;bottom:18px;right:16px}
+  #lastBox{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:55;padding:20px}
+  #lastBox.open{display:flex}
+  #lastBox .in{background:#fff;border-radius:16px;padding:20px;max-width:560px;width:100%;text-align:center;font-family:Inter,sans-serif}
+  #lastBox img{max-width:100%;max-height:58vh;border:1px solid #ddd;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+  #lastBox p{margin:12px 0;color:#555;font-size:15px}
+  #lastBox .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  #lastBox button{font:600 16px Inter,sans-serif;padding:12px 18px;border-radius:10px;border:1.5px solid #222;background:#fff;cursor:pointer}
+  #lastBox button.primary{background:#000;color:#fff}
   #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#000;color:#fff;padding:12px 20px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .3s;z-index:60;pointer-events:none;max-width:90vw}
   #toast.show{opacity:1}
   #printArea{display:none}
@@ -309,6 +321,8 @@
     <div class="track"><div class="fill"><div class="segs"><i></i><i></i><i></i><i></i><i></i></div></div></div>
     <div class="lbl"><span>Shoot</span><span>Frame</span><span>Pick</span><span>Filter</span><span>Print</span></div>
   </div>
+
+  <button id="restartBtn" type="button">↺ start over</button>
 
   <!-- BOOTH (start screen + printing scene) -->
   <section class="page on" id="p-booth" aria-label="Press to start">
@@ -425,6 +439,17 @@
 <div id="flash"></div>
 
 <!-- SETTINGS -->
+<div id="lastBox" role="dialog" aria-label="Last strip">
+  <div class="in">
+    <img id="lastImg" alt="last print sheet">
+    <p id="lastNote">Press and hold the picture to save it, or:</p>
+    <div class="row">
+      <button class="primary" id="lastShare">Save / share…</button>
+      <button id="lastPrint">Send to printer</button>
+      <button id="lastClose">Close</button>
+    </div>
+  </div>
+</div>
 <div id="settings">
   <div class="panel">
     <h3>Booth settings</h3>
@@ -445,7 +470,9 @@
       <label>Copies per print (each sheet = 2 strips)<input type="number" id="s_copies" min="1" max="5"></label>
       <label>Seconds to wait on "printing" screen<input type="number" id="s_printWait" min="10" max="180"></label>
 
-      <label>Countdown seconds per photo<input type="number" id="s_countdown" min="1" max="10"></label>
+      <label>Countdown for the first photo (seconds)<input type="number" id="s_firstCountdown" min="1" max="10"></label>
+      <label>Countdown for the other photos (seconds)<input type="number" id="s_countdown" min="1" max="10"></label>
+      <label>Print safety edge (0 = none, 50 = default)<input type="number" id="s_printMargin" min="0" max="150" step="5"></label>
       <label>Pause between photos (seconds)<input type="number" id="s_between" min="0" max="5" step="0.5"></label>
       <label>Camera
         <select id="s_camera">
@@ -491,7 +518,7 @@
       <button class="primary" id="saveSettings">Save &amp; close</button>
       <button id="testPrint">Print test sheet</button>
       <button id="testUpload">Test digital upload</button>
-      <button id="downloadLast">Download last strip</button>
+      <button id="downloadLast">Save / re-print last strip</button>
       <button id="resetCount">Reset paper counter</button>
       <button id="fullscreenBtn">Full screen</button>
     </div>
@@ -506,12 +533,12 @@
 <script>
 (() => {
   'use strict';
-  const BOOTH_VERSION = 'v78';
+  const BOOTH_VERSION = 'v79';
   // ---------- settings ----------
   const DEFAULTS = {
     eventName: 'photo booth', footer: '', title: 'PHOTOBOOTH', sub: '',
     printMode: 'auto', serverUrl: '', copies: 1, printWait: 45,
-    countdown: 3, between: 1, camera: 'user', shots: 5, sound: true, cloudName: 'f6qum3qh', uploadPreset: 'photobooth', qrOnStrip: false, qrPos: 'br', idle: 60, mirror: true,
+    countdown: 3, firstCountdown: 5, printMargin: 50, between: 1, camera: 'user', shots: 5, sound: true, cloudName: 'f6qum3qh', uploadPreset: 'photobooth', qrOnStrip: false, qrPos: 'br', idle: 60, mirror: true,
     bg: '#fffdf8', fg: '#2b2420', logo: 'default', logoSize: 100, liveCopy: 'on', viewerUrl: 'https://tobecontinued26.github.io'
   };
   const store = {
@@ -528,6 +555,9 @@
     if (!cfg.cloudName) cfg.cloudName = DEFAULTS.cloudName;
     if (!cfg.uploadPreset) cfg.uploadPreset = DEFAULTS.uploadPreset;
     cfg.v = 4;
+  }
+  if ((cfg.v|0) < 5) {  // first photo gets a 5 s countdown, the rest 3 s; sheets get a safe edge for the printer
+    cfg.firstCountdown = 5; cfg.countdown = 3; cfg.printMargin = DEFAULTS.printMargin; cfg.v = 5;
   }
   if (!cfg.viewerUrl) cfg.viewerUrl = DEFAULTS.viewerUrl;   // QR codes always open the save page on the QR site
   let sheetsPrinted = parseInt(store.get('booth.sheets') || '0', 10) || 0;
@@ -1245,8 +1275,17 @@
   }
   // 'standard' = two full strips · 'mini' = one full strip + four half-size strips on the right
   function drawSheet(ctx, p, layout, k){
-    k = k || 1; const W = STRIP_W * k, H = SHEET_H * k;
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W * 2, H);
+    k = k || 1;
+    // borderless printing enlarges the sheet a little and trims the edges, so the strips are
+    // shrunk evenly inside a white safety edge (Settings → "Print safety edge")
+    const m = Math.max(0, Math.min(150, +cfg.printMargin || 0)) * k;
+    const W0 = STRIP_W * k, H0 = SHEET_H * k, sc = Math.min((2 * W0 - 2 * m) / (2 * W0), (H0 - 2 * m) / H0);
+    ctx.save(); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W0 * 2, H0);
+    ctx.translate(W0 * (1 - sc), H0 * (1 - sc) / 2); ctx.scale(sc, sc);
+    drawSheetInner(ctx, p, layout, k); ctx.restore();
+  }
+  function drawSheetInner(ctx, p, layout, k){
+    const W = STRIP_W * k, H = SHEET_H * k;
     ctx.drawImage(p, 0, 0, W, H);
     if (layout === 'mini') {
       for (let r=0;r<2;r++) for (let col=0;col<2;col++) ctx.drawImage(p, W + col * W/2, r * H/2, W/2, H/2);
@@ -1300,6 +1339,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && current === 'thanks') playBg(); });
 
   // ---------- pages + progress bar ----------
+  const RESTART_PAGES = ['shoot', 'frame', 'favs', 'filter', 'size'];
   const STEP = { shoot: 0, frame: 1, favs: 2, filter: 3, size: 4, thanks: 4 };
   function go(id){
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
@@ -1307,6 +1347,7 @@
     if (id === 'thanks') playBg(); else setTimeout(() => { if (current !== 'thanks') bg.pause(); }, 700);
     const si = STEP[id];
     $('prog').classList.toggle('on', si != null);
+    const rb = $('restartBtn'); rb.classList.toggle('on', RESTART_PAGES.includes(id)); rb.classList.remove('sure'); rb.textContent = '↺ start over';
     if (si != null) document.querySelectorAll('#prog .lbl span').forEach((el, i) => { el.classList.toggle('now', i === si); el.classList.toggle('done', i < si); });
     bumpIdle();
   }
@@ -1434,18 +1475,20 @@
 
   async function runShots(){
     if (!session || session.running || busy) return;
-    session.running = true; busy = true; bumpIdle();
+    const me = session; session.running = true; busy = true; bumpIdle();
     const slots = $('slots').children, count = $('count'), T = session.total;
     for (let i=0;i<T;i++){
-      if (!session || current !== 'shoot') { busy = false; return; }
+      if (session !== me || current !== 'shoot') return;
       shootUI('pose', i);
       slots[i].classList.add('now');
-      for (let n=cfg.countdown, k=0; n>0; n--, k++){
+      for (let n=(i === 0 ? cfg.firstCountdown : cfg.countdown), k=0; n>0; n--, k++){
+        if (session !== me || current !== 'shoot') { if (session !== me) count.textContent = ''; return; }
         count.textContent = n; count.style.color = DOTS[k % 2]; SFX.tick(n === 1);
         count.classList.remove('pop'); void count.offsetWidth; count.classList.add('pop');
         await sleep(1000);
       }
       count.textContent = '';
+      if (session !== me || current !== 'shoot') return;
       const raw = rawFrame(), shotAt = performance.now(); SFX.shutter();
       session.clips[i] = liveRec ? { offset: (shotAt - liveRec.t0) / 1000, ready: liveRec.done } : null;
       if (i === T - 1 && liveRec) { const r = liveRec.rec; setTimeout(() => { try { r.stop(); } catch (e) {} }, (LIVE_POST + 0.3) * 1000); }
@@ -1459,11 +1502,13 @@
     }
     shootUI('dev');
     await loadLogo(); await ensureFonts();
+    if (session !== me || current !== 'shoot') return;
+    busy = false;
     totalSessions++; store.set('booth.sessions', String(totalSessions));
-    session.running = false; busy = false;
+    session.running = false;
     shootUI('done');
     await sleep(900);                         // straight on to picking a frame
-    if (session && current === 'shoot') openFrame();
+    if (session === me && current === 'shoot') openFrame();
   }
   function retake(){
     if (!session || session.running) return;
@@ -1612,6 +1657,7 @@
   async function startPrint(){
     if (!last || printing || !session) return;
     const mode = currentMode(), job = last, id = session.id;
+    rememberSheet(job.sheetURL);
     if (mode === 'airprint') {
       // the iOS share sheet must open straight from the tap, before anything else happens
       const ok = await printViaAirPrint(job);
@@ -1693,6 +1739,9 @@
     acts.prepend(b);
   }
 
+  // the last sheet sent to print is kept (also across reloads) so it can be saved or re-printed from Settings
+  let lastSheetURL = store.get('booth.lastSheet') || '';
+  function rememberSheet(url){ lastSheetURL = url; if (!store.set('booth.lastSheet', url)) { try { localStorage.removeItem('booth.lastSheet'); } catch (e) {} } }
   async function printViaServer(dataURL){
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
     try {
@@ -1729,7 +1778,7 @@
   function goHome(){
     stopLiveRecs();
     clearTimeout(thanksT); clearTimeout(idleTimer); filtJob++;
-    session = null; printJob = null; printing = false;
+    session = null; printJob = null; printing = false; busy = false;
     resetBooth(); go('booth');
     setTimeout(() => { if (current === 'booth') setProg(0); }, 700);
   }
@@ -1762,7 +1811,7 @@
     const now = Date.now(); taps = taps.filter(t => now - t < 3000); taps.push(now);
     if (taps.length >= 5) { taps = []; openSettings(); }
   });
-  const fields = ['eventName','footer','printMode','serverUrl','copies','printWait','countdown','between','camera','shots','idle','bg','fg','logoSize','cloudName','uploadPreset','qrPos','liveCopy','viewerUrl'];
+  const fields = ['eventName','footer','printMode','serverUrl','copies','printWait','firstCountdown','countdown','printMargin','between','camera','shots','idle','bg','fg','logoSize','cloudName','uploadPreset','qrPos','liveCopy','viewerUrl'];
   function openSettings(){
     fields.forEach(k => $('s_'+k).value = cfg[k]);
     $('s_mirror').checked = !!cfg.mirror;
@@ -1790,6 +1839,8 @@
     cfg.cloudName = (cfg.cloudName||'').trim(); cfg.uploadPreset = (cfg.uploadPreset||'').trim(); cfg.viewerUrl = (cfg.viewerUrl||'').trim();
     cfg.copies = Math.max(1, Math.min(5, cfg.copies|0 || 1));
     cfg.countdown = Math.max(1, Math.min(10, cfg.countdown|0 || 3));
+    cfg.firstCountdown = Math.max(1, Math.min(10, cfg.firstCountdown|0 || 5));
+    cfg.printMargin = Math.max(0, Math.min(150, isNaN(+cfg.printMargin) ? 50 : Math.round(+cfg.printMargin)));
     cfg.logoSize = Math.max(50, Math.min(150, cfg.logoSize|0 || 100));
     cfg.shots = Math.max(3, Math.min(12, cfg.shots|0 || 5));
   }
@@ -1822,8 +1873,32 @@
   $('defaultLogo').addEventListener('click', () => { cfg.logo = 'default'; toast('Built-in logo — tap Save'); });
   $('resetCount').addEventListener('click', () => { sheetsPrinted = 0; store.set('booth.sheets','0'); openSettings(); toast('Paper counter reset'); });
   $('downloadLast').addEventListener('click', () => {
-    if (!last) { toast('No strip yet'); return; }
-    const a = document.createElement('a'); a.href = last.sheetURL; a.download = 'photostrip.jpg'; a.click();
+    const url = lastSheetURL || (last && last.sheetURL);
+    if (!url) { toast('No strip yet'); return; }
+    $('lastImg').src = url; $('lastBox').classList.add('open');
+  });
+  $('lastClose').addEventListener('click', () => $('lastBox').classList.remove('open'));
+  $('lastShare').addEventListener('click', async () => {
+    const url = $('lastImg').src, file = dataURLToFile(url, 'photostrip.jpg');
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); } catch (e) {}   // Save Image, AirDrop, Print…
+    } else { const a = document.createElement('a'); a.href = url; a.download = 'photostrip.jpg'; document.body.appendChild(a); a.click(); a.remove(); }
+  });
+  $('lastPrint').addEventListener('click', async () => {
+    toast('Sending to the printer…');
+    const r = await printViaServer($('lastImg').src);
+    if (r.ok) { countSheets(r, 'server'); toast('Sent to the printer ✓', 5000); }
+  });
+  // small "start over" on every step: tap twice (so a stray tap doesn't throw away someone's photos)
+  let restartT = 0;
+  $('restartBtn').addEventListener('click', () => {
+    const rb = $('restartBtn');
+    if (!rb.classList.contains('sure')) {
+      rb.classList.add('sure'); rb.textContent = 'tap again to start over'; SFX.tap();
+      clearTimeout(restartT); restartT = setTimeout(() => { rb.classList.remove('sure'); rb.textContent = '↺ start over'; }, 3000);
+      return;
+    }
+    clearTimeout(restartT); SFX.tap(); goHome();
   });
   $('testPrint').addEventListener('click', async () => {
     readSettings(); saveCfg(); await loadLogo(); await ensureFonts();
