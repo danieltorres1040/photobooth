@@ -67,6 +67,11 @@
 
   /* booth scene */
   #p-booth{cursor:pointer}
+  #prDot{position:absolute;right:18px;bottom:18px;width:14px;height:14px;border-radius:50%;background:#bbb;box-shadow:0 0 0 3px #fff;z-index:4;pointer-events:none;transition:background .3s}
+  #prDot.ok{background:#2fbf5b}
+  #prDot.bad{background:#e0362c;animation:prBlink 1.4s ease-in-out infinite}
+  #prDot.off{display:none}
+  @keyframes prBlink{50%{opacity:.35}}
   .awning{position:absolute;left:0;right:0;top:0;height:213px;display:flex;z-index:2}
   .awning i{flex:1;border-radius:0 0 9999px 9999px}
   .awning i:nth-child(1),.awning i:nth-child(5){background:#000}
@@ -319,7 +324,7 @@
 <div id="stage">
   <div id="prog" aria-hidden="true">
     <div class="track"><div class="fill"><div class="segs"><i></i><i></i><i></i><i></i><i></i></div></div></div>
-    <div class="lbl"><span>Shoot</span><span>Frame</span><span>Pick</span><span>Filter</span><span>Print</span></div>
+    <div class="lbl"><span>Frame</span><span>Shoot</span><span>Pick</span><span>Filter</span><span>Print</span></div>
   </div>
 
   <button id="restartBtn" type="button">↺ start over</button>
@@ -328,6 +333,7 @@
   <section class="page on" id="p-booth" aria-label="Press to start">
     <div class="awning" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="dofVeil"></div><img id="held" alt="">
+    <i id="prDot" class="off" title="print server" aria-hidden="true"></i>
     <div class="booth">
       <div class="win"><video id="winVideo" playsinline autoplay muted aria-hidden="true"></video><canvas id="curtain"></canvas><div class="glow show" id="boothText"><span class="halo">Press to start</span><span class="txt">Press to start</span></div></div>
       <div class="base">
@@ -472,7 +478,7 @@
 
       <label>Countdown for the first photo (seconds)<input type="number" id="s_firstCountdown" min="1" max="10"></label>
       <label>Countdown for the other photos (seconds)<input type="number" id="s_countdown" min="1" max="10"></label>
-      <label>Print safety edge (0 = none, 50 = default)<input type="number" id="s_printMargin" min="0" max="150" step="5"></label>
+      <label>Print safety edge (0 = none, 25 = default)<input type="number" id="s_printMargin" min="0" max="150" step="5"></label>
       <label>Pause between photos (seconds)<input type="number" id="s_between" min="0" max="5" step="0.5"></label>
       <label>Camera
         <select id="s_camera">
@@ -533,12 +539,12 @@
 <script>
 (() => {
   'use strict';
-  const BOOTH_VERSION = 'v79';
+  const BOOTH_VERSION = 'v82';
   // ---------- settings ----------
   const DEFAULTS = {
     eventName: 'photo booth', footer: '', title: 'PHOTOBOOTH', sub: '',
-    printMode: 'auto', serverUrl: '', copies: 1, printWait: 45,
-    countdown: 3, firstCountdown: 5, printMargin: 50, between: 1, camera: 'user', shots: 5, sound: true, cloudName: 'f6qum3qh', uploadPreset: 'photobooth', qrOnStrip: false, qrPos: 'br', idle: 60, mirror: true,
+    printMode: 'auto', serverUrl: '', copies: 1, printWait: 60,
+    countdown: 3, firstCountdown: 5, printMargin: 25, between: 1, camera: 'user', shots: 5, sound: true, cloudName: 'f6qum3qh', uploadPreset: 'photobooth', qrOnStrip: false, qrPos: 'br', idle: 60, mirror: true,
     bg: '#fffdf8', fg: '#2b2420', logo: 'default', logoSize: 100, liveCopy: 'on', viewerUrl: 'https://tobecontinued26.github.io'
   };
   const store = {
@@ -559,6 +565,7 @@
   if ((cfg.v|0) < 5) {  // first photo gets a 5 s countdown, the rest 3 s; sheets get a safe edge for the printer
     cfg.firstCountdown = 5; cfg.countdown = 3; cfg.printMargin = DEFAULTS.printMargin; cfg.v = 5;
   }
+  if ((cfg.v|0) < 6) { cfg.printMargin = 25; cfg.printWait = 60; cfg.v = 6; }   // new defaults
   if (!cfg.viewerUrl) cfg.viewerUrl = DEFAULTS.viewerUrl;   // QR codes always open the save page on the QR site
   let sheetsPrinted = parseInt(store.get('booth.sheets') || '0', 10) || 0;
   let totalSessions = parseInt(store.get('booth.sessions') || '0', 10) || 0;
@@ -1340,7 +1347,7 @@
 
   // ---------- pages + progress bar ----------
   const RESTART_PAGES = ['shoot', 'frame', 'favs', 'filter', 'size'];
-  const STEP = { shoot: 0, frame: 1, favs: 2, filter: 3, size: 4, thanks: 4 };
+  const STEP = { frame: 0, shoot: 1, favs: 2, filter: 3, size: 4, thanks: 4 };
   function go(id){
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
     current = id;
@@ -1425,7 +1432,7 @@
     if (current !== 'booth' || boothMode !== 'attract' || starting) return;
     starting = true; SFX.unlock(); SFX.tap();
     boothText('');
-    // start the camera first, so the curtains open onto the guest's own live picture
+    // start the camera now (it asks for permission once), so it's warmed up by the time photos start
     const slow = setTimeout(() => boothText('one sec…', true), 400);
     const err = await ensureCamera().then(() => null, e => e);
     clearTimeout(slow); boothText('');
@@ -1433,15 +1440,19 @@
       toast(err.message || 'Could not start the camera. Check camera permission in Settings › Safari.', 6000);
       boothText('Press to start'); starting = false; return;
     }
-    showWinCam(); startLiveRec();
+    $('winVideo').classList.remove('on');
     SFX.swoosh(1.5);
     await animateCurtain(curO, 1, 1600);
-    await sleep(1100);                       // a moment to see yourself in the window
+    await sleep(500);
     newSession();
-    go('shoot'); starting = false;
-    await sleep(1300);
-    if (current === 'shoot' && session && !session.running && !session.raws.length) runShots();
+    openFrame(); starting = false;           // 1. pick a frame → 2. photos → 3. favs …
   });
+  function startShooting(){
+    const s = session; if (!s) return;
+    buildSlots(); shootUI('ready'); setProg(20);
+    go('shoot'); startLiveRec();             // the live copy records from here to the last photo
+    setTimeout(() => { if (current === 'shoot' && session === s && !s.running && !s.raws.length) runShots(); }, 1300);
+  }
 
   function showWinCam(){
     const wv = $('winVideo');
@@ -1497,7 +1508,7 @@
       session.raws.push(raw);
       const th = raw.toDataURL('image/jpeg', 0.7); session.thumbs.push(th);
       slots[i].classList.remove('now'); slots[i].style.backgroundImage = `url(${th})`;
-      setProg(2 + 18 * (i + 1) / T);
+      setProg(20 + 20 * (i + 1) / T);
       if (i < T-1) await sleep(Math.max(300, cfg.between*1000));
     }
     shootUI('dev');
@@ -1507,16 +1518,16 @@
     totalSessions++; store.set('booth.sessions', String(totalSessions));
     session.running = false;
     shootUI('done');
-    await sleep(900);                         // straight on to picking a frame
-    if (session === me && current === 'shoot') openFrame();
+    await sleep(900);                         // straight on to picking favs
+    if (session === me && current === 'shoot') openFavs();
   }
   function retake(){
     if (!session || session.running) return;
     SFX.tap();
     Object.assign(session, { raws: [], thumbs: [], picked: [], clips: [], fx: {}, look: null });
     last = null; filtJob++;
-    buildSlots(); shootUI('ready'); setProg(2);
-    if (current !== 'shoot') go('shoot');
+    buildSlots(); shootUI('ready'); setProg(20);
+    if (current !== 'shoot') { go('shoot'); startLiveRec(); }
     setTimeout(() => { if (current === 'shoot' && session && !session.running && !session.raws.length) runShots(); }, 900);
   }
 
@@ -1529,7 +1540,7 @@
       const b = document.createElement('button'); b.className = 'fr' + (i === s.frameIdx ? ' sel' : '');
       const c = document.createElement('canvas'); c.width = 264; c.height = 792;
       const cx = c.getContext('2d'); cx.scale(264 / STRIP_W, 792 / SHEET_H);
-      drawFramed(cx, 0, s.raws.slice(0, frameN(fr)), fr);
+      drawFramed(cx, 0, s.raws.slice(0, frameN(fr)), fr, '#d9d9d9');
       const t = document.createElement('span'); t.textContent = fr.name;
       b.append(c, t);
       b.addEventListener('click', () => {
@@ -1537,13 +1548,13 @@
         s.frameIdx = i; s.frame = fr; s.need = frameN(fr);
         if (s.picked.length > s.need) s.picked.length = s.need;
         [...row.children].forEach((el, j) => el.classList.toggle('sel', j === i));
-        $('frameNext').disabled = false; setProg(40);
+        $('frameNext').disabled = false; setProg(s.raws.length ? 40 : 15);
         cfg.lastFrame = fr.name; saveCfg();
       });
       row.appendChild(b);
     });
     $('frameNext').disabled = s.frameIdx == null;
-    setProg(s.frameIdx == null ? 27 : 40);
+    setProg(s.raws.length ? 40 : s.frameIdx == null ? 6 : 15);
     go('frame');
   }
 
@@ -1674,11 +1685,11 @@
     pr.then(r => { if (printJob !== job) return; printRes = r; countSheets(r, mode); if (current === 'thanks') setPrintStatus(mode); });
 
     // booth scene: curtains close, coin goes in, the strip feeds out of the slot
-    boothMode = 'print'; showWinCam(); drawCurtain(1); boothText('');
+    boothMode = 'print'; $('winVideo').classList.remove('on'); drawCurtain(1); boothText('');
     $('stripOut').classList.remove('go'); $('stripOut').src = job.stripURL; $('held').src = job.stripURL;
     $('coin').classList.remove('drop'); $('coinSlot').classList.remove('lit');
     go('booth'); setProg(90);
-    await sleep(750);                        // fade in on the open booth, guest still live in the window
+    await sleep(750);                        // fade in on the open booth, then the curtains close
     SFX.swoosh(.8); await animateCurtain(1, 0, 800);
     boothText('printing…', true);
     await sleep(120);
@@ -1693,7 +1704,7 @@
     go('thanks'); setProg(100); SFX.chime();
     printing = false;
     clearTimeout(thanksT);
-    thanksT = setTimeout(() => { if (current === 'thanks') goHome(); }, (cfg.printWait || 45) * 1000);
+    thanksT = setTimeout(() => { if (current === 'thanks') goHome(); }, (cfg.printWait || 60) * 1000);
   }
   // swap the half-printed strip for a copy that floats up to the middle of the screen, as if you picked it up
   function pickUpStrip(){
@@ -1787,7 +1798,10 @@
   document.querySelectorAll('.pill').forEach(el => el.addEventListener('click', () => { SFX.select(); applyFilter(el.dataset.look); }));
   $('shootNext').addEventListener('click', () => { SFX.tap(); openFrame(); });
   $('retakeBtn').addEventListener('click', retake);
-  $('frameNext').addEventListener('click', () => { SFX.tap(); openFavs(); });
+  $('frameNext').addEventListener('click', () => {
+    SFX.tap(); const s = session; if (!s || s.frameIdx == null) return;
+    if (s.raws.length >= s.total) openFavs(); else startShooting();   // photos come after the frame now
+  });
   $('favsNext').addEventListener('click', () => { SFX.tap(); openFilter(); });
   $('favsBack').addEventListener('click', () => { SFX.tap(); openFrame(); });
   $('filtBack').addEventListener('click', () => { SFX.tap(); filtJob++; last = null; $('devWait').classList.remove('on'); openFavs(); });
@@ -1840,7 +1854,7 @@
     cfg.copies = Math.max(1, Math.min(5, cfg.copies|0 || 1));
     cfg.countdown = Math.max(1, Math.min(10, cfg.countdown|0 || 3));
     cfg.firstCountdown = Math.max(1, Math.min(10, cfg.firstCountdown|0 || 5));
-    cfg.printMargin = Math.max(0, Math.min(150, isNaN(+cfg.printMargin) ? 50 : Math.round(+cfg.printMargin)));
+    cfg.printMargin = Math.max(0, Math.min(150, isNaN(+cfg.printMargin) ? 25 : Math.round(+cfg.printMargin)));
     cfg.logoSize = Math.max(50, Math.min(150, cfg.logoSize|0 || 100));
     cfg.shots = Math.max(3, Math.min(12, cfg.shots|0 || 5));
   }
@@ -1849,7 +1863,7 @@
   }
   $('saveSettings').addEventListener('click', () => {
     const prevCam = cfg.camera;
-    readSettings(); saveCfg();
+    readSettings(); saveCfg(); probeServer();
     if (prevCam !== cfg.camera) stopCamera();
     $('settings').classList.remove('open'); goHome();
   });
@@ -2053,11 +2067,17 @@
       const r = await fetch(base + '/status', { cache: 'no-store', signal: ctl.signal });
       const j = await r.json(); serverFound = !!(r.ok && j.ok);
     } catch(e){ serverFound = false; }
-    clearTimeout(t);
+    clearTimeout(t); showPrinterDot();
     return serverFound;
   }
+  // little dot in the bottom-right of the start screen: green = print server connected, blinking red = not reachable
+  // (hidden when printing is off or uses AirPrint)
+  function showPrinterDot(){
+    const d = $('prDot'), on = cfg.printMode === 'auto' || cfg.printMode === 'server';
+    d.className = !on ? 'off' : serverFound ? 'ok' : 'bad';
+  }
   probeServer();
-  setInterval(probeServer, 60000);
+  setInterval(probeServer, 10000);   // checked often so a Wi-Fi switch shows up quickly
 
   // ---------- offline install ----------
   if ('serviceWorker' in navigator && window.isSecureContext) {
